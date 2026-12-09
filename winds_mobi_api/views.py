@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import math
 from datetime import datetime
 from typing import Annotated
 
@@ -19,6 +21,7 @@ from winds_mobi_api.models import (
     MeasureKey,
     Station,
     StationKey,
+    StationsHistoric,
     Status,
     measure_key_defaults,
     station_key_defaults,
@@ -59,6 +62,87 @@ def check_latitude_longitude(latitude: float, longitude: float):
 
 
 error_detail_doc = {"application/json": {"schema": {"type": "object", "properties": {"detail": {"type": "string"}}}}}
+
+
+MAX_HISTORIC_DURATION = 7 * 24 * 3600
+# One calendar day (25 hours when daylight saving ends) plus an hour before it.
+MAX_HISTORIC_MAP_DURATION = 26 * 3600
+MAX_HISTORIC_STATIONS = 1000
+MIN_HISTORIC_INTERVAL = 60
+# Only what a map arrow needs: direction, average and max wind.
+HISTORIC_MAP_KEYS = ["w-dir", "w-avg", "w-max"]
+
+
+# Declared before "/stations/{station_id}/" so that "historic" isn't read as a station id.
+@router.get(
+    "/stations/historic/",
+    status_code=200,
+    response_model=StationsHistoric,
+    summary="Get the wind history of several stations at once, compactly",
+    response_class=ORJSONResponse,
+    description="""
+For replaying the map one day at a time: the wind of every given station over the `duration` seconds before `before`
+(default: now), as one value per `interval` seconds. `duration` is at most 26 hours: a calendar day (25 hours when
+daylight saving ends) plus an hour before it. Measures older than 7 days are never returned: a window reaching further
+back is cut there, as is one reaching past now.
+
+Compact, column-wise: all stations share one time axis, so no timestamps are sent. For each station, one array per
+key in `keys` (`w-dir` [°], `w-avg` and `w-max` [km/h, rounded]); value `i` is the station's last measure in the
+interval ending at `start + i * interval`, or `null` if it had none then. `start` and `interval` are unix
+timestamps/seconds; intervals end on multiples of `interval`.
+
+Example:
+
+- Le Suchet and Chasseral, last 3 hours, every 10 minutes:
+[stations/historic/?ids=holfuy-1636&ids=holfuy-1293&duration=10800&interval=600](stations/historic/?ids=holfuy-1636&ids=holfuy-1293&duration=10800&interval=600)
+""",  # noqa: E501
+    responses={400: {"description": "Bad request", "content": {**error_detail_doc}}},
+)
+async def get_stations_historic(
+    mongodb: Annotated[AsyncIOMotorDatabase, Depends(mongodb)],
+    ids: list[str] = Query(..., description=f"Station IDs (max={MAX_HISTORIC_STATIONS})"),
+    duration: int = Query(3600, description="Historic duration before `before` [seconds] (max=26 hours)"),
+    before: int = Query(None, description="End of the window [unix timestamp], default: now"),
+    interval: int = Query(600, description=f"One value per interval [seconds] (min={MIN_HISTORIC_INTERVAL})"),
+):
+    if len(ids) > MAX_HISTORIC_STATIONS:
+        raise HTTPException(status_code=400, detail=f"More than {MAX_HISTORIC_STATIONS} ids")
+    if not 0 < duration <= MAX_HISTORIC_MAP_DURATION:
+        raise HTTPException(status_code=400, detail="Duration must be > 0 and <= 26 hours")
+    if interval < MIN_HISTORIC_INTERVAL:
+        raise HTTPException(status_code=400, detail=f"Interval must be >= {MIN_HISTORIC_INTERVAL}")
+
+    now = datetime.now().timestamp()
+    end_time = min(before, now) if before is not None else now
+    start_time = max(end_time - duration, now - MAX_HISTORIC_DURATION)
+    # Interval `n` holds the measures in ((n - 1) * interval, n * interval].
+    first = math.ceil(start_time / interval)
+    count = math.ceil(end_time / interval) - first + 1
+    collection_names = set(await get_collection_names(mongodb=mongodb, aiocache_wait_for_write=False))
+
+    async def station_historic(station_id: str):
+        pipeline = [
+            {"$match": {"_id": {"$gte": start_time, "$lte": end_time}}},
+            {"$sort": {"_id": 1}},
+            {"$group": {"_id": {"$ceil": {"$divide": ["$_id", interval]}}, **{
+                key: {"$last": f"${key}"} for key in HISTORIC_MAP_KEYS
+            }}},
+        ]  # fmt: skip
+        columns: list[list[int | None]] = [[None] * count for _ in HISTORIC_MAP_KEYS]
+        async for measure in mongodb[station_id].aggregate(pipeline):
+            index = int(measure["_id"]) - first
+            if 0 <= index < count:
+                for column, key in zip(columns, HISTORIC_MAP_KEYS, strict=True):
+                    value = measure.get(key)
+                    column[index] = None if value is None else round(value)
+        return station_id, columns
+
+    # One collection per station: one query each, run concurrently.
+    station_ids = [station_id for station_id in dict.fromkeys(ids) if station_id in collection_names]
+    stations = await asyncio.gather(*(station_historic(station_id) for station_id in station_ids))
+    return response(
+        {"start": first * interval, "interval": interval, "keys": HISTORIC_MAP_KEYS, "stations": dict(stations)}
+    )
 
 
 @router.get(
