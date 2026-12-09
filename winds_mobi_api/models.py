@@ -35,6 +35,15 @@ class Measure(BaseModel):
     pres: Pressure = Field(None, title="Pressure", description="Air pressure")
 
 
+class StationsHistoric(BaseModel):
+    start: int = Field(..., title="Start", description="Time of the first value [unix timestamp]")
+    interval: int = Field(..., title="Interval", description="Time between values [seconds]")
+    keys: list[str] = Field(..., title="Keys", description="What each of a station's arrays holds")
+    stations: dict[str, list[list[int | None]]] = Field(
+        ..., title="Stations", description="Station ID: one array of values per key, null where there is none"
+    )
+
+
 class MeasureKey(enum.StrEnum):
     id = "_id"
     w_dir = "w-dir"
