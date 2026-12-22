@@ -1,0 +1,14 @@
+services:
+  devcontainer:
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+    volumes:
+      - .:/workspaces/winds-mobi-api:cached
+    environment:
+      - PORT=8000
+      - SENTRY_URL
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - MONGODB_URL="${MONGODB_URL:?}"
+      - ROOT_PATH="${ROOT_PATH:?}"
+    command: sleep infinity

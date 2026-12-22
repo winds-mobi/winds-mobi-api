@@ -1,24 +1,27 @@
 FROM python:3.11.15-slim-bookworm AS base
 
-RUN apt update; \
-    apt --yes --no-install-recommends install python3-scipy
+RUN apt-get update && \
+    apt-get --yes --no-install-recommends install  \
+        python3-scipy && \
+    rm -rf /var/lib/apt/lists/*
 
-FROM base AS python
+FROM base AS python-dependencies
 
-RUN apt update; \
-    apt --yes --no-install-recommends install build-essential curl
-COPY --from=ghcr.io/astral-sh/uv:0.11.19 /uv /uvx /bin/
+RUN apt update && \
+    apt --yes --no-install-recommends install  \
+        build-essential \
+        curl && \
+    rm -rf /var/lib/apt/lists/*
 
-COPY . .
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
+COPY pyproject.toml uv.lock ./
 RUN uv sync --no-dev --locked
 
 FROM base AS runtime
 
-ENV PATH="/.venv/bin:$PATH"
+COPY --from=python-dependencies /.venv /.venv
+ENV PATH=/.venv/bin:$PATH
 
-COPY . .
-
-FROM runtime AS production
-
-COPY --from=python /.venv /.venv
-CMD ["/docker-cmd.sh"]
+COPY . /opt/project/
+WORKDIR /opt/project/
+CMD ["./docker-cmd.sh"]

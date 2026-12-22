@@ -1,0 +1,28 @@
+{
+	debug
+}
+:8000 {
+	# API routes
+	handle_path /api/* {
+		encode gzip zstd
+
+		route {
+			handle_path /2/* {
+				reverse_proxy http://api:8000
+			}
+			handle_path /2.3/* {
+				reverse_proxy http://api:8000
+			}
+		}
+	}
+
+	# Catch-all frontend (SPA) fallback
+	handle {
+		root * /var/www/winds-mobi-client-web
+
+		# Catch-all frontend (SPA) fallback
+		try_files {path} /index.html
+		header Cache-Control no-cache
+		file_server
+	}
+}
