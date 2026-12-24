@@ -22,8 +22,8 @@ Create an `.env` file from `.env.template` read by docker compose:
 - `cp .env.template .env`
 
 Then start the api:
-- `docker compose up --build`
-- OpenAPI client: http://localhost:8001/doc
+- `docker compose --profile=application up --build`
+- OpenAPI client: http://localhost:8000/api/2.3/
 
 ## Run the project locally
 ### Dependencies

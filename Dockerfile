@@ -7,8 +7,8 @@ RUN apt-get update && \
 
 FROM base AS python-dependencies
 
-RUN apt update && \
-    apt --yes --no-install-recommends install  \
+RUN apt-get update && \
+    apt-get --yes --no-install-recommends install  \
         build-essential \
         curl && \
     rm -rf /var/lib/apt/lists/*

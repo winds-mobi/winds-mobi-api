@@ -1,5 +1,5 @@
 services:
-  devcontainer:
+  api:
     build:
       context: .
       dockerfile: .devcontainer/Dockerfile
@@ -9,6 +9,6 @@ services:
       - PORT=8000
       - SENTRY_URL
       - OTEL_EXPORTER_OTLP_ENDPOINT
-      - MONGODB_URL="${MONGODB_URL:?}"
-      - ROOT_PATH="${ROOT_PATH:?}"
+      - MONGODB_URL=${MONGODB_URL:?}
+      - ROOT_PATH=${ROOT_PATH:?}
     command: sleep infinity

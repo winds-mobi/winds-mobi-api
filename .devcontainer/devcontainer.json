@@ -1,10 +1,10 @@
 {
-  "name": "winds-mobi-api",
+  "name": "devcontainer",
   "dockerComposeFile": [
     "../compose.yaml",
     "compose.yaml"
   ],
-  "service": "devcontainer",
+  "service": "api",
   "runServices": ["caddy"],
   "workspaceFolder": "/workspaces/winds-mobi-api",
   "postCreateCommand": "uv sync --locked"
