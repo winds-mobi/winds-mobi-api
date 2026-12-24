@@ -249,15 +249,17 @@ async def find_stations(
         def get_cluster_query(cluster: int):
             return {**query, "clusters": {"$elemMatch": {"$lte": cluster}}}
 
+        cluster = None
         save_cluster = await get_save_clusters(mongodb)
-        cluster_min = save_cluster["min"]
-        cluster_max = save_cluster["max"]
-        x = [x for x in np.linspace(cluster_min, cluster_max, 3)]
-        y = [await mongodb.stations.count_documents(get_cluster_query(int(cluster))) for cluster in x]
-        result = linregress(x, y)
-        cluster_value = (limit - result.intercept) / result.slope
-        cluster_value = max(cluster_value, cluster_min)
-        cluster = int(cluster_value) if cluster_value <= cluster_max else None
+        if save_cluster:
+            cluster_min = save_cluster["min"]
+            cluster_max = save_cluster["max"]
+            x = [x for x in np.linspace(cluster_min, cluster_max, 3)]
+            y = [await mongodb.stations.count_documents(get_cluster_query(int(cluster))) for cluster in x]
+            result = linregress(x, y)
+            cluster_value = (limit - result.intercept) / result.slope
+            cluster_value = max(cluster_value, cluster_min)
+            cluster = int(cluster_value) if cluster_value <= cluster_max else None
 
         if cluster:
             cursor = mongodb.stations.find(get_cluster_query(cluster), projection_dict)
