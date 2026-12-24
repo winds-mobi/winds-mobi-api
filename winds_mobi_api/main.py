@@ -29,24 +29,24 @@ app = FastAPI(
     root_path=settings.root_path,
     docs_url=f"/{settings.doc_path}",
     description="""### Feel free to "fair use" this API
-Winds.mobi is a free, community-driven, [open source](https://github.com/winds-mobi) project. The data indexed by 
-winds.mobi are kindly shared by their providers and belong to them.
+**winds.mobi** is a free, community-driven, [open-source](https://github.com/winds-mobi) project. All data indexed by 
+winds.mobi is kindly shared by our providers and remains their property.
 
-Terms of Use:
-1. Always identify your calls to winds.mobi API by setting a **user-agent HTTP header** containing a string that 
-identifies you, for example, `user-agent: my-service.cloud`.
+By using the winds.mobi API, you agree to the following terms:
 
-2. **Do not monetize** your service using winds.mobi data in any way: paid application, subscription, 
-in-app purchase, advertisement, ...
+1. **Identify your requests.** Always set a descriptive `User-Agent` HTTP header that identifies you 
+(e.g., `User-Agent: my-service.cloud (+contact@example.com)` or 
+`User-Agent: my-app/1.0 (+contact@example.com)`).
+2. **No data monetization.** Direct or indirect monetization of winds.mobi data—including displaying ads inside apps or 
+websites that consume this API—is strictly prohibited.
+3. **Be mindful of server load.** Keep your request volume as low as possible by caching responses and 
+batching requests to fetch multiple stations at once.
 
-3. **Do not overload** this server by minimizing your number of calls. Get data for multiple stations at once.
+Any IP address or service that violates these terms may be blocked without notice.
 
-Any IP or service that doesn't respect these rules will be blacklisted without any notice.
+Questions about API usage, bug reports, or feature requests? Join us on [Discord](https://discord.gg/6VU23xDv5v).
 
-Enjoy!
-
-Yann  
-info@winds.mobi
+— The winds.mobi team
 """,  # noqa: W291
 )
 app.add_middleware(CORSMiddleware, allow_origins=["*"])
