@@ -1,14 +1,39 @@
 services:
+  caddy:
+    image: caddy:2
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./config/local/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../winds-mobi-client-web/dist/:/var/www/winds-mobi-client-web:ro
+
   api:
     build:
       context: .
+    profiles:
+      - application
     ports:
       - "8001:8000"
     environment:
       - PORT=8000
-      - MONGODB_URL
-      - ROOT_PATH
+      - SENTRY_URL
       - OTEL_EXPORTER_OTLP_ENDPOINT
+      - MONGODB_URL=${MONGODB_URL:?}
+      - ROOT_PATH=${ROOT_PATH:?}
+
+  opentelemetry-collector:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    profiles:
+      - monitoring
+    ports:
+      - "8002:4317"
+    volumes:
+      - ./config/local/opentelemetry-collector.yaml:/config.yaml
+    environment:
+      - ENVIRONMENT=local
+      - SENTRY_URL
+    command: "--config /config.yaml"
+
 networks:
   default:
     name: winds-mobi
