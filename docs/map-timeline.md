@@ -1,9 +1,8 @@
 # Map timeline: `/stations/historic/`
 
-Proof of concept to explore the idea and start a conversation (Dec 2026, branch `poc/map-timeline` here and in
-winds-mobi-client-web). The web map gets a
-timeline: slide back through the last days and watch every station's arrow change. Station details can't be
-opened while it's on.
+The history of many stations at once, for the web map's timeline (winds-mobi-client-web#257, issue #256):
+slide back through the last days and watch every station's arrow change. Station details can't be opened while
+it's on.
 
 ## Why a new endpoint
 
