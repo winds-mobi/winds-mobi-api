@@ -13,6 +13,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse
 
 from winds_mobi_api import views
+from winds_mobi_api.cors import CORS_OPTIONS
 from winds_mobi_api.settings import settings
 
 with open(settings.log_config_path) as file:
@@ -49,7 +50,7 @@ Questions about API usage, bug reports, or feature requests? Join us on [Discord
 — The winds.mobi team
 """,  # noqa: W291
 )
-app.add_middleware(CORSMiddleware, allow_origins=["*"])
+app.add_middleware(CORSMiddleware, **CORS_OPTIONS)
 
 
 @app.exception_handler(pymongo.errors.OperationFailure)
