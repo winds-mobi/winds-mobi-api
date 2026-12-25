@@ -7,6 +7,12 @@ jobs:
   test-python:
     name: Lint and test
     runs-on: ubuntu-24.04
+    services:
+      # For the tests that read data (tests/test_stations_historic.py): the MongoDB version production runs.
+      mongodb:
+        image: mongo:4.4.25
+        ports:
+          - 27017:27017
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -29,3 +35,5 @@ jobs:
 
       - name: Run tests
         run: uv run pytest
+        env:
+          TEST_MONGODB_URL: mongodb://localhost:27017/winds-tests

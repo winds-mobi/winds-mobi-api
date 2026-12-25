@@ -52,5 +52,14 @@ uvicorn --log-config=config/local/logging.yaml --proxy-headers --root-path="$ROO
 ```
 - OpenAPI client: http://localhost:8001/doc
 
+### Run the tests
+- `uv run pytest`
+
+The tests that read data need a MongoDB they may write to (its database is dropped), and are skipped without one:
+```
+docker run --rm -p 27017:27017 mongo:4.4.25
+TEST_MONGODB_URL=mongodb://localhost:27017/winds-tests uv run pytest
+```
+
 ## Licensing
 winds.mobi is licensed under the AGPL License, Version 3.0. See [LICENSE.txt](LICENSE.txt)

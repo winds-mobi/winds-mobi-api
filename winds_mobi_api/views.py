@@ -71,6 +71,29 @@ MAX_HISTORIC_STATIONS = 1000
 MIN_HISTORIC_INTERVAL = 60
 # Only what a map arrow needs: direction, average and max wind.
 HISTORIC_MAP_KEYS = ["w-dir", "w-avg", "w-max"]
+# Aggregations run at once for one request, so a request for 1000 stations doesn't take every connection of the
+# MongoDB pool (100 by default) and leaves room for the other requests.
+HISTORIC_MAP_CONCURRENCY = 20
+
+
+def historic_window(now: float, before: int | None, duration: int, interval: int) -> tuple[float, float, int, int]:
+    """The measures to read, [start_time, end_time], and the steps they fall into: `count` steps from step `first`.
+
+    The window ends at `before` (at most now) and starts `duration` earlier, but never more than 7 days ago. Step `n`
+    holds the measures in ((n - 1) * interval, n * interval], so steps end on multiples of `interval`.
+    """
+    end_time = min(before, now) if before is not None else now
+    start_time = max(end_time - duration, now - MAX_HISTORIC_DURATION)
+    first = math.ceil(start_time / interval)
+    count = max(0, math.ceil(end_time / interval) - first + 1)
+    return start_time, end_time, first, count
+
+
+def historic_value(value) -> int | None:
+    # Rounded to an integer; null where there is no number (missing, or NaN/infinity, which JSON can't carry).
+    if isinstance(value, int | float) and math.isfinite(value):
+        return round(value)
+    return None
 
 
 # Declared before "/stations/{station_id}/" so that "historic" isn't read as a station id.
@@ -89,7 +112,7 @@ back is cut there, as is one reaching past now.
 Compact, column-wise: all stations share one time axis, so no timestamps are sent. For each station, one array per
 key in `keys` (`w-dir` [°], `w-avg` and `w-max` [km/h, rounded]); value `i` is the station's last measure in the
 interval ending at `start + i * interval`, or `null` if it had none then. `start` and `interval` are unix
-timestamps/seconds; intervals end on multiples of `interval`.
+timestamps/seconds; intervals end on multiples of `interval`. IDs that aren't a station with measures are left out.
 
 Example:
 
@@ -102,43 +125,45 @@ async def get_stations_historic(
     mongodb: Annotated[AsyncIOMotorDatabase, Depends(mongodb)],
     ids: list[str] = Query(..., description=f"Station IDs (max={MAX_HISTORIC_STATIONS})"),
     duration: int = Query(3600, description="Historic duration before `before` [seconds] (max=26 hours)"),
-    before: int = Query(None, description="End of the window [unix timestamp], default: now"),
+    before: int | None = Query(None, description="End of the window [unix timestamp], default: now"),
     interval: int = Query(600, description=f"One value per interval [seconds] (min={MIN_HISTORIC_INTERVAL})"),
 ):
-    if len(ids) > MAX_HISTORIC_STATIONS:
+    unique_ids = list(dict.fromkeys(ids))
+    if len(unique_ids) > MAX_HISTORIC_STATIONS:
         raise HTTPException(status_code=400, detail=f"More than {MAX_HISTORIC_STATIONS} ids")
     if not 0 < duration <= MAX_HISTORIC_MAP_DURATION:
         raise HTTPException(status_code=400, detail="Duration must be > 0 and <= 26 hours")
     if interval < MIN_HISTORIC_INTERVAL:
         raise HTTPException(status_code=400, detail=f"Interval must be >= {MIN_HISTORIC_INTERVAL}")
 
-    now = datetime.now().timestamp()
-    end_time = min(before, now) if before is not None else now
-    start_time = max(end_time - duration, now - MAX_HISTORIC_DURATION)
-    # Interval `n` holds the measures in ((n - 1) * interval, n * interval].
-    first = math.ceil(start_time / interval)
-    count = math.ceil(end_time / interval) - first + 1
+    start_time, end_time, first, count = historic_window(datetime.now().timestamp(), before, duration, interval)
+
+    # Only real stations with a collection of measures: an id must not reach any other collection.
     collection_names = set(await get_collection_names(mongodb=mongodb, aiocache_wait_for_write=False))
+    known = {station["_id"] async for station in mongodb.stations.find({"_id": {"$in": unique_ids}}, {"_id": 1})}
+    station_ids = [station_id for station_id in unique_ids if station_id in known and station_id in collection_names]
+
+    pipeline = [
+        {"$match": {"_id": {"$gte": start_time, "$lte": end_time}}},
+        {"$sort": {"_id": 1}},
+        {"$group": {"_id": {"$ceil": {"$divide": ["$_id", interval]}}, **{
+            key: {"$last": f"${key}"} for key in HISTORIC_MAP_KEYS
+        }}},
+    ]  # fmt: skip
+    semaphore = asyncio.Semaphore(HISTORIC_MAP_CONCURRENCY)
 
     async def station_historic(station_id: str):
-        pipeline = [
-            {"$match": {"_id": {"$gte": start_time, "$lte": end_time}}},
-            {"$sort": {"_id": 1}},
-            {"$group": {"_id": {"$ceil": {"$divide": ["$_id", interval]}}, **{
-                key: {"$last": f"${key}"} for key in HISTORIC_MAP_KEYS
-            }}},
-        ]  # fmt: skip
         columns: list[list[int | None]] = [[None] * count for _ in HISTORIC_MAP_KEYS]
-        async for measure in mongodb[station_id].aggregate(pipeline):
-            index = int(measure["_id"]) - first
-            if 0 <= index < count:
-                for column, key in zip(columns, HISTORIC_MAP_KEYS, strict=True):
-                    value = measure.get(key)
-                    column[index] = None if value is None else round(value)
+        if count:
+            async with semaphore:
+                async for measure in mongodb[station_id].aggregate(pipeline):
+                    index = int(measure["_id"]) - first
+                    if 0 <= index < count:
+                        for column, key in zip(columns, HISTORIC_MAP_KEYS, strict=True):
+                            column[index] = historic_value(measure.get(key))
         return station_id, columns
 
     # One collection per station: one query each, run concurrently.
-    station_ids = [station_id for station_id in dict.fromkeys(ids) if station_id in collection_names]
     stations = await asyncio.gather(*(station_historic(station_id) for station_id in station_ids))
     return response(
         {"start": first * interval, "interval": interval, "keys": HISTORIC_MAP_KEYS, "stations": dict(stations)}
