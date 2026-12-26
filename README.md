@@ -1,65 +1,109 @@
-winds-mobi-api
-==============
+# winds-mobi-api
 
 [![Uptime](https://img.shields.io/uptimerobot/ratio/m792621614-9a09b39a1095a00ab7aac360?label=API%202.3)](https://stats.uptimerobot.com/O7N31cA8n)
 
-Python standalone asyncIO API that provides different endpoints to get weather data from winds.mobi mongodb.
+Standalone asynchronous Python API providing endpoints to retrieve weather data from the winds.mobi MongoDB database.
 
 Deployed API versions:
-- [winds.mobi/api/2/](https://winds.mobi/api/2/) -> rewrite to latest version of 2.x
+- [winds.mobi/api/2/](https://winds.mobi/api/2/) — rewrites to the latest 2.x version
 - [winds.mobi/api/2.3/](https://winds.mobi/api/2.3/)
-- [winds.mobi/api/2.2/](https://winds.mobi/api/2.2/) -> deprecated, permanent redirect to 2.3
+- [winds.mobi/api/2.2/](https://winds.mobi/api/2.2/) — deprecated, permanently redirects to 2.3
 
 OpenAPI documentation:
-- /doc
-- /redoc
+- `/doc`
+- `/redoc`
 
-## Run the project with docker compose (simple way)
-### Dependencies
+## Run with Docker Compose (easiest)
+
+### Prerequisites
 - [Docker](https://docs.docker.com/get-docker/)
 
-Create an `.env` file from `.env.template` read by docker compose:
-- `cp .env.template .env`
+Create a `.env` file from `.env.template` (used by Docker Compose):
 
-Then start the api:
-- `docker compose --profile=application up --build`
-- OpenAPI client: http://localhost:8000/api/2.3/
+```bash
+cp .env.template .env
+```
 
-## Run the project locally
-### Dependencies
+Start the API:
+
+```bash
+docker compose --profile=application up --build
+```
+
+The OpenAPI client is available at <http://localhost:8000/api/2.3/>.
+
+## Run in a Dev Container
+
+Create a `.env` file from `.env.template` (used by Docker Compose):
+
+```bash
+cp .env.template .env
+```
+
+Open the project in a Dev Container from your IDE, then start the API:
+
+```bash
+uvicorn --log-config=winds_mobi_api/logging.yaml --proxy-headers --root-path="$ROOT_PATH" --host=0.0.0.0 --port="$PORT" winds_mobi_api.main:app
+```
+
+The OpenAPI client is available at <http://localhost:8000/api/2.3/>.
+
+## Run locally
+
+### Prerequisites
 - Python 3.11
 - [uv](https://github.com/astral-sh/uv)
 
-Create an `.env.localhost` file from `.env.localhost.template` read by `dotenv` for our local commands:
-- `cp .env.localhost.template .env.localhost`
+Create a `.env.localhost` file from `.env.localhost.template` (loaded by `dotenv` for local commands):
 
-### Create python virtual environment and install dependencies
-- `uv sync`
+```bash
+cp .env.localhost.template .env.localhost
+```
 
-### Activate python virtual environment
-- `source .venv/bin/activate` (or use `uv run <command>`)
+### Set up the virtual environment
+
+Create the Python virtual environment and install dependencies:
+
+```bash
+uv sync
+```
+
+Activate the virtual environment (or prefix commands with `uv run`):
+
+```bash
+source .venv/bin/activate
+```
 
 ### Run the server
-```
+
+```bash
 dotenv -f .env.localhost run \
 uvicorn --log-config=config/local/logging.yaml --proxy-headers --root-path="$ROOT_PATH" --port 8001 winds_mobi_api.main:app
 ```
-or with opentelemetry instrumentation:
-```
+
+Or with OpenTelemetry instrumentation:
+
+```bash
 dotenv -f .env.localhost run \
 opentelemetry-instrument --service_name=winds-mobi-api --metrics_exporter=none \
 uvicorn --log-config=config/local/logging.yaml --proxy-headers --root-path="$ROOT_PATH" --port 8001 winds_mobi_api.main:app
 ```
-- OpenAPI client: http://localhost:8001/doc
+
+The OpenAPI client is available at <http://localhost:8001/doc>.
 
 ### Run the tests
-- `uv run pytest`
 
-The tests that read data need a MongoDB they may write to (its database is dropped), and are skipped without one:
+```bash
+uv run pytest
 ```
+
+Data-reading tests require a writable MongoDB instance (the target database is dropped during the run) and are skipped otherwise:
+
+```bash
 docker run --rm -p 27017:27017 mongo:4.4.25
 TEST_MONGODB_URL=mongodb://localhost:27017/winds-tests uv run pytest
 ```
 
-## Licensing
-winds.mobi is licensed under the AGPL License, Version 3.0. See [LICENSE.txt](LICENSE.txt)
+## License
+
+winds.mobi is licensed under the AGPL License, Version 3.0. See [LICENSE.txt](LICENSE.txt).
