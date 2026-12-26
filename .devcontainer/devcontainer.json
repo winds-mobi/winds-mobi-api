@@ -1,11 +1,26 @@
 {
-  "name": "devcontainer",
+  "name": "winds-mobi-api",
   "dockerComposeFile": [
     "../compose.yaml",
     "compose.yaml"
   ],
   "service": "api",
-  "runServices": ["caddy"],
+  "runServices": [
+    "caddy"
+  ],
   "workspaceFolder": "/workspaces/winds-mobi-api",
-  "postCreateCommand": "uv sync --locked"
+  "mounts": [
+    "source=shadow-venv,target=${containerWorkspaceFolder}/.venv,type=volume"
+  ],
+  "postCreateCommand": "uv sync --locked",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python"
+      }
+    }
+  }
 }
